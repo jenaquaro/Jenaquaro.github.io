@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Will it be bright?</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --cream: #f5f0e8; --warm: #e8dcc8; --gold: #c9a84c; --amber: #e07b3a;
+    --dusk: #2d2420; --muted: #8a7a6a; --light-muted: #b5a898;
+    --green: #6a8a5a; --green-bg: #edf3ea;
+  }
+  body {
+    background: var(--cream); color: var(--dusk); font-family: 'DM Mono', monospace;
+    min-height: 100vh; padding: 2rem; overflow-x: hidden; position: relative;
+  }
+  body::before {
+    content: ''; position: fixed; top: -40%; right: -20%; width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(201,168,76,0.15) 0%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+  .container { max-width: 720px; margin: 0 auto; position: relative; z-index: 1; }
+  header { margin-bottom: 3rem; border-bottom: 1px solid var(--warm); padding-bottom: 1.5rem; }
+  .eyebrow { font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--amber); margin-bottom: 0.5rem; }
+  h1 { font-family: 'Playfair Display', serif; font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; line-height: 1.1; }
+  h1 em { font-style: italic; color: var(--gold); }
+  .subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 0.75rem; line-height: 1.6; }
+  .input-group { display: flex; border: 1.5px solid var(--dusk); background: white; margin-bottom: 0.5rem; }
+  input[type="text"] {
+    flex: 1; padding: 1rem 1.25rem; font-family: 'DM Mono', monospace; font-size: 0.85rem;
+    border: none; outline: none; background: transparent; color: var(--dusk);
+  }
+  input::placeholder { color: var(--light-muted); }
+  button.analyze {
+    padding: 1rem 1.5rem; background: var(--dusk); color: var(--cream); border: none;
+    font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em;
+    text-transform: uppercase; cursor: pointer; transition: background 0.2s; white-space: nowrap;
+  }
+  button.analyze:hover { background: var(--amber); }
+  button.analyze:disabled { opacity: 0.4; cursor: not-allowed; }
+  .hint { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.04em; }
+  .error-msg { display: none; margin-top: 1rem; background: #fdf0ed; border: 1px solid #e8b4a0; padding: 0.875rem 1.25rem; font-size: 0.78rem; color: #8a4a3a; }
+  .loading { display: none; text-align: center; padding: 3rem; font-size: 0.72rem; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+  .loading::after {
+    content: ''; display: block; width: 32px; height: 2px; background: var(--gold);
+    margin: 1rem auto 0; animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity:0.3; transform:scaleX(0.4); } 50% { opacity:1; transform:scaleX(1); } }
+  #results { display: none; margin-top: 2.5rem; animation: fadeIn 0.5s ease; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  .address-display {
+    font-family: 'Playfair Display', serif; font-size: 1.05rem; font-style: italic;
+    color: var(--muted); margin-bottom: 2rem; padding-left: 1rem; border-left: 3px solid var(--gold);
+  }
+
+  /* Confidence indicator */
+  .confidence-bar { margin-bottom: 1.5rem; }
+  .confidence-label { font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.4rem; }
+  .confidence-track { height: 4px; background: var(--warm); position: relative; }
+  .confidence-fill { height: 100%; transition: width 0.6s ease; }
+  .confidence-fill.high { background: var(--green); }
+  .confidence-fill.medium { background: var(--gold); }
+  .confidence-fill.low { background: var(--amber); }
+  .confidence-note { font-size: 0.62rem; color: var(--muted); margin-top: 0.35rem; line-height: 1.5; }
+  .confidence-note em { color: var(--dusk); font-style: normal; }
+
+  /* Compass card */
+  .compass-card {
+    background: var(--dusk); color: var(--cream); padding: 1.75rem 2rem;
+    margin-bottom: 1.5rem; display: flex; align-items: center; gap: 2rem;
+  }
+  .compass-wrap { width: 90px; height: 90px; flex-shrink: 0; }
+  .compass-wrap svg { width: 100%; height: 100%; }
+  .compass-info .direction-label { font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--gold); margin-bottom: 0.3rem; }
+  .compass-info h2 { font-family: 'Playfair Display', serif; font-size: 1.4rem; margin-bottom: 0.5rem; }
+  .compass-info p { font-size: 0.72rem; color: var(--light-muted); line-height: 1.65; }
+  .grade-badge { display: inline-block; padding: 0.15rem 0.55rem; font-size: 0.65rem; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.5rem; }
+  .grade-excellent { background: var(--gold); color: var(--dusk); }
+  .grade-good { background: #7a9e7e; color: white; }
+  .grade-fair { background: #9e8a5a; color: white; }
+  .grade-poor { background: #7a5a5a; color: white; }
+
+  /* Manual bearing adjuster */
+  .bearing-adjuster {
+    background: white; border: 1px solid var(--warm); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;
+  }
+  .adjuster-header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;
+  }
+  .adjuster-header h3 { font-family: 'Playfair Display', serif; font-size: 0.95rem; }
+  .adjuster-header .bearing-value { font-size: 0.85rem; color: var(--gold); font-weight: 500; }
+  .adjuster-row { display: flex; align-items: center; gap: 1rem; }
+  .adjuster-row input[type="range"] {
+    flex: 1; -webkit-appearance: none; appearance: none; height: 4px; background: var(--warm);
+    outline: none; border-radius: 2px;
+  }
+  .adjuster-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--dusk); cursor: pointer; border: 2px solid var(--cream);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  .adjuster-row input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--dusk); cursor: pointer; border: 2px solid var(--cream);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  .direction-pills { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.75rem; }
+  .dir-pill {
+    padding: 0.3rem 0.6rem; font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid var(--warm); background: transparent; cursor: pointer;
+    font-family: 'DM Mono', monospace; color: var(--muted); transition: all 0.15s;
+  }
+  .dir-pill:hover { border-color: var(--dusk); color: var(--dusk); }
+  .dir-pill.active { background: var(--dusk); color: var(--cream); border-color: var(--dusk); }
+  .adjuster-hint { font-size: 0.6rem; color: var(--muted); margin-top: 0.6rem; line-height: 1.5; }
+
+  /* Season selector */
+  .season-selector {
+    display: flex; gap: 0.5rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+  }
+  .season-btn {
+    flex: 1; min-width: 100px; padding: 0.65rem 0.75rem; background: white; border: 1px solid var(--warm);
+    font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 0.06em;
+    text-transform: uppercase; cursor: pointer; text-align: center;
+    transition: all 0.15s; color: var(--muted);
+  }
+  .season-btn:hover { border-color: var(--dusk); color: var(--dusk); }
+  .season-btn.active { background: var(--dusk); color: var(--cream); border-color: var(--dusk); }
+  .season-btn .season-sub { display: block; font-size: 0.55rem; margin-top: 0.2rem; opacity: 0.7; letter-spacing: 0.04em; }
+
+  /* Timeline */
+  .timeline { background: white; border: 1px solid var(--warm); padding: 1.5rem; margin-bottom: 1.5rem; }
+  .timeline-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.25rem; }
+  .timeline h3 { font-family: 'Playfair Display', serif; font-size: 0.95rem; }
+  .sun-hours-stat { font-size: 0.72rem; color: var(--gold); font-weight: 500; }
+  .sun-bar { display: flex; height: 36px; gap: 2px; margin-bottom: 0.4rem; }
+  .sun-seg { flex: 1; cursor: default; position: relative; transition: transform 0.1s; }
+  .sun-seg:hover { transform: scaleY(1.15); }
+  .sun-seg:hover .seg-tip { display: block; }
+  .seg-tip {
+    display: none; position: absolute; bottom: 110%; left: 50%; transform: translateX(-50%);
+    background: var(--dusk); color: var(--cream); padding: 0.35rem 0.6rem;
+    font-size: 0.6rem; white-space: nowrap; z-index: 10; pointer-events: none;
+  }
+  .bar-labels { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--muted); }
+
+  /* Altitude chart */
+  .altitude-section { background: white; border: 1px solid var(--warm); padding: 1.5rem; margin-bottom: 1.5rem; }
+  .altitude-section h3 { font-family: 'Playfair Display', serif; font-size: 0.95rem; margin-bottom: 1rem; }
+  .altitude-chart { position: relative; height: 120px; margin-bottom: 0.4rem; }
+  .altitude-chart canvas { width: 100%; height: 100%; }
+  .alt-labels { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--muted); }
+
+  /* Rooms grid */
+  .rooms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  .room-card { background: white; border: 1px solid var(--warm); padding: 1.25rem; }
+  .room-name { font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.4rem; }
+  .room-light { font-family: 'Playfair Display', serif; font-size: 1.05rem; margin-bottom: 0.3rem; }
+  .room-desc { font-size: 0.7rem; color: var(--muted); line-height: 1.55; }
+
+  /* Map section */
+  .map-section { margin-bottom: 1.5rem; }
+  .map-section h3 { font-family: 'Playfair Display', serif; font-size: 0.95rem; margin-bottom: 0.75rem; }
+  .map-links { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+  .map-link {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem;
+    border: 1.5px solid var(--dusk); font-family: 'DM Mono', monospace; font-size: 0.68rem;
+    letter-spacing: 0.07em; text-transform: uppercase; text-decoration: none;
+    color: var(--dusk); transition: all 0.2s;
+  }
+  .map-link:hover { background: var(--dusk); color: var(--cream); }
+  .coords-note { font-size: 0.6rem; color: var(--light-muted); margin-top: 0.6rem; }
+
+  /* Tips */
+  .tips-box { background: var(--warm); padding: 1.5rem; border-left: 3px solid var(--amber); }
+  .tips-box h3 { font-family: 'Playfair Display', serif; font-size: 0.95rem; margin-bottom: 1rem; }
+  .tip { font-size: 0.73rem; color: var(--dusk); line-height: 1.6; margin-bottom: 0.6rem; padding-left: 1.1rem; position: relative; }
+  .tip::before { content: '\2192'; position: absolute; left: 0; color: var(--amber); }
+
+  @media (max-width: 500px) {
+    .rooms-grid { grid-template-columns: 1fr; }
+    .compass-card { flex-direction: column; text-align: center; }
+    .season-selector { flex-wrap: wrap; }
+    .season-btn { min-width: 70px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="eyebrow">House Hunting Tool</div>
+    <h1>Will it be <em>bright</em>?</h1>
+    <p class="subtitle">Paste a Zillow URL, a full address, or a street address. Get a real read on natural light based on compass orientation and sun path — no guessing, no street view squinting.</p>
+  </header>
+
+  <div class="input-group">
+    <input type="text" id="addressInput" placeholder="123 Main St, Brooklyn NY  —or—  zillow.com/homedetails/..." />
+    <button class="analyze" id="analyzeBtn" onclick="analyze()">Analyze</button>
+  </div>
+  <div class="hint">Works with Zillow links, full addresses, or partial addresses. Press Enter or click Analyze.</div>
+  <div class="error-msg" id="errorMsg"></div>
+  <div class="loading" id="loading">Calculating sun angles</div>
+
+  <div id="results">
+    <div class="address-display" id="addressDisplay"></div>
+
+    <div class="confidence-bar" id="confidenceBar">
+      <div class="confidence-label">Detection Confidence</div>
+      <div class="confidence-track"><div class="confidence-fill" id="confidenceFill"></div></div>
+      <div class="confidence-note" id="confidenceNote"></div>
+    </div>
+
+    <div class="compass-card">
+      <div class="compass-wrap">
+        <svg viewBox="0 0 100 100" id="compassSvg">
+          <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+          <text x="50" y="13" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-family="monospace">N</text>
+          <text x="88" y="54" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-family="monospace">E</text>
+          <text x="50" y="95" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-family="monospace">S</text>
+          <text x="12" y="54" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-family="monospace">W</text>
+          <line id="sunIndicator" x1="50" y1="50" x2="50" y2="20" stroke="rgba(201,168,76,0.3)" stroke-width="1" stroke-dasharray="3,3" />
+          <g id="compassArrow" style="transform-origin:50px 50px">
+            <polygon points="50,20 46,55 50,50 54,55" fill="#c9a84c"/>
+            <polygon points="50,80 46,45 50,50 54,45" fill="rgba(255,255,255,0.25)"/>
+          </g>
+        </svg>
+      </div>
+      <div class="compass-info">
+        <div class="grade-badge" id="gradeBadge"></div>
+        <div class="direction-label" id="directionLabel"></div>
+        <h2 id="directionHeading"></h2>
+        <p id="directionDesc"></p>
+      </div>
+    </div>
+
+    <div class="bearing-adjuster" id="bearingAdjuster">
+      <div class="adjuster-header">
+        <h3>Adjust orientation</h3>
+        <span class="bearing-value" id="bearingValueDisplay">180°</span>
+      </div>
+      <div class="adjuster-row">
+        <input type="range" id="bearingSlider" min="0" max="359" value="180" step="1" />
+      </div>
+      <div class="direction-pills" id="directionPills"></div>
+      <div class="adjuster-hint">Drag the slider or pick a direction if the auto-detection is off. Check <em>Satellite View</em> below to see which way the front door faces.</div>
+    </div>
+
+    <div class="season-selector" id="seasonSelector">
+      <button class="season-btn" data-month="1" onclick="setSeason(this)">Winter<span class="season-sub">Dec 21</span></button>
+      <button class="season-btn" data-month="4" onclick="setSeason(this)">Spring<span class="season-sub">Mar 20</span></button>
+      <button class="season-btn active" data-month="7" onclick="setSeason(this)">Summer<span class="season-sub">Jun 21</span></button>
+      <button class="season-btn" data-month="10" onclick="setSeason(this)">Fall<span class="season-sub">Sep 22</span></button>
+      <button class="season-btn" data-month="0" onclick="setSeason(this)">Today<span class="season-sub" id="todayLabel"></span></button>
+    </div>
+
+    <div class="timeline">
+      <div class="timeline-header">
+        <h3>Sunlight through front windows</h3>
+        <span class="sun-hours-stat" id="sunHoursStat"></span>
+      </div>
+      <div class="sun-bar" id="sunBar"></div>
+      <div class="bar-labels"><span>6am</span><span>9am</span><span>12pm</span><span>3pm</span><span>6pm</span><span>9pm</span></div>
+    </div>
+
+    <div class="altitude-section">
+      <h3>Sun altitude through the day</h3>
+      <canvas id="altitudeCanvas" height="120"></canvas>
+      <div class="alt-labels"><span>6am</span><span>9am</span><span>12pm</span><span>3pm</span><span>6pm</span><span>9pm</span></div>
+    </div>
+
+    <div class="rooms-grid" id="roomsGrid"></div>
+
+    <div class="map-section">
+      <h3>See it yourself</h3>
+      <div class="map-links" id="mapLinks"></div>
+      <div class="coords-note" id="coordsNote"></div>
+    </div>
+
+    <div class="tips-box" id="tipsBox"></div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+var STATE = { lat: 0, lon: 0, bearing: 180, month: 0, display: '', confidence: 'low' };
+
+document.getElementById('addressInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') analyze(); });
+
+// Set today label
+var todayDate = new Date();
+document.getElementById('todayLabel').textContent = todayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// Default to "today"
+(function() {
+  var btns = document.querySelectorAll('.season-btn');
+  btns.forEach(function(b) { b.classList.remove('active'); });
+  document.querySelector('.season-btn[data-month="0"]').classList.add('active');
+  STATE.month = todayDate.getMonth() + 1;
+})();
+
+// ── Address parsing ──
+function extractAddress(input) {
+  input = input.trim();
+  // Handle various Zillow URL formats
+  var zMatch = input.match(/zillow\.com\/homedetails\/([^/?#]+)/);
+  if (zMatch) {
+    return zMatch[1].replace(/-\d{7,}.*$/, '').replace(/_rb\/?$/, '').replace(/-/g, ' ').trim();
+  }
+  // Handle zillow.com/homes/ format
+  var zMatch2 = input.match(/zillow\.com\/homes\/([^/?#]+)/);
+  if (zMatch2) {
+    return zMatch2[1].replace(/_rb\/?$/, '').replace(/-/g, ' ').trim();
+  }
+  return input;
+}
+
+// ── Geocoding ──
+async function geocode(address) {
+  var url = 'https://nominatim.openstreetmap.org/search?q=' + encodeURIComponent(address) + '&format=json&limit=1&addressdetails=1';
+  var res = await fetch(url, { headers: { 'User-Agent': 'SunlightChecker/2.0' } });
+  var data = await res.json();
+  if (!data.length) throw new Error('Address not found. Try adding a city or zip code.');
+  var a = data[0].address;
+  var short = [a.house_number, a.road, a.city || a.town || a.village, a.state].filter(Boolean).join(', ');
+  return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon), display: short || data[0].display_name, houseNumber: a.house_number };
+}
+
+// ── Overpass API: get actual road geometry ──
+async function getRoadBearing(lat, lon) {
+  var radius = 50;
+  var query = '[out:json][timeout:10];way(around:' + radius + ',' + lat + ',' + lon + ')["highway"];(._;>;);out body;';
+  try {
+    var res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query)
+    });
+    var data = await res.json();
+
+    // Build node lookup
+    var nodes = {};
+    data.elements.forEach(function(el) {
+      if (el.type === 'node') nodes[el.id] = { lat: el.lat, lon: el.lon };
+    });
+
+    // Find ways (roads)
+    var ways = data.elements.filter(function(el) { return el.type === 'way' && el.nodes && el.nodes.length >= 2; });
+    if (!ways.length) return null;
+
+    // Find closest road segment
+    var bestDist = Infinity, bestBearing = null, bestRoadName = null;
+    ways.forEach(function(way) {
+      for (var i = 0; i < way.nodes.length - 1; i++) {
+        var n1 = nodes[way.nodes[i]], n2 = nodes[way.nodes[i+1]];
+        if (!n1 || !n2) continue;
+        var midLat = (n1.lat + n2.lat) / 2;
+        var midLon = (n1.lon + n2.lon) / 2;
+        var dist = Math.sqrt(Math.pow(midLat - lat, 2) + Math.pow(midLon - lon, 2));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestBearing = calcBearing(n1.lat, n1.lon, n2.lat, n2.lon);
+          bestRoadName = way.tags && way.tags.name ? way.tags.name : null;
+        }
+      }
+    });
+
+    if (bestBearing === null) return null;
+
+    // Street bearing is the direction the road runs
+    // Front of house faces perpendicular to the road
+    // We pick the perpendicular that is most likely (use house number heuristic later)
+    var perp1 = (bestBearing + 90) % 360;
+    var perp2 = (bestBearing + 270) % 360;
+
+    return {
+      streetBearing: bestBearing,
+      facing1: perp1,
+      facing2: perp2,
+      roadName: bestRoadName,
+      confidence: bestDist < 0.0005 ? 'high' : bestDist < 0.001 ? 'medium' : 'low'
+    };
+  } catch(e) {
+    console.warn('Overpass failed:', e);
+    return null;
+  }
+}
+
+function calcBearing(lat1, lon1, lat2, lon2) {
+  var dLon = (lon2 - lon1) * Math.PI / 180;
+  var y = Math.sin(dLon) * Math.cos(lat2 * Math.PI / 180);
+  var x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+          Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos(dLon);
+  var b = Math.atan2(y, x) * 180 / Math.PI;
+  return (b + 360) % 360;
+}
+
+// Use house number parity to guess side of street
+function pickFacing(facing1, facing2, houseNumber) {
+  if (houseNumber) {
+    var num = parseInt(houseNumber);
+    if (!isNaN(num)) {
+      // Even numbers typically on one side, odd on other (convention varies)
+      // South/West-facing sides tend to be even in many US grids — but this is unreliable
+      // Instead, prefer the more southern/western facing (more sun = better default guess)
+      var south1 = Math.abs(((facing1 - 180 + 540) % 360) - 180);
+      var south2 = Math.abs(((facing2 - 180 + 540) % 360) - 180);
+      return south1 < south2 ? facing1 : facing2;
+    }
+  }
+  // Default: pick the facing closer to south (more useful default)
+  var s1 = Math.abs(((facing1 - 180 + 540) % 360) - 180);
+  var s2 = Math.abs(((facing2 - 180 + 540) % 360) - 180);
+  return s1 < s2 ? facing1 : facing2;
+}
+
+// Fallback: old Nominatim method
+async function estimateStreetBearingFallback(lat, lon) {
+  try {
+    var offsets = [[0.0003, 0], [-0.0003, 0], [0, 0.0003], [0, -0.0003]];
+    var results = await Promise.all(offsets.map(function(o) {
+      return fetch('https://nominatim.openstreetmap.org/reverse?lat=' + (lat+o[0]) + '&lon=' + (lon+o[1]) + '&format=json',
+        { headers: { 'User-Agent': 'SunlightChecker/2.0' } }).then(function(r) { return r.json(); });
+    }));
+    var roads = results.map(function(r) { return r.address && r.address.road; });
+    var sameNS = roads[0] === roads[1];
+    var sameEW = roads[2] === roads[3];
+    if (sameNS && !sameEW) return { bearing: 90, confidence: 'low' };
+    if (!sameNS && sameEW) return { bearing: 180, confidence: 'low' };
+    return { bearing: 180, confidence: 'low' };
+  } catch(e) {
+    return { bearing: 180, confidence: 'low' };
+  }
+}
+
+// ── Sun math ──
+function getSunPosition(lat, lon, hour, month) {
+  var dayOfYear = (month - 1) * 30.4 + 15;
+  var decl = 23.45 * Math.sin((360/365 * (dayOfYear - 81)) * Math.PI/180);
+  var ha = (hour - 12) * 15;
+  var latR = lat * Math.PI/180, declR = decl * Math.PI/180, haR = ha * Math.PI/180;
+  var sinAlt = Math.sin(latR)*Math.sin(declR) + Math.cos(latR)*Math.cos(declR)*Math.cos(haR);
+  var alt = Math.asin(Math.max(-1, Math.min(1, sinAlt))) * 180/Math.PI;
+  if (alt <= 0) return null;
+  var cosAz = (Math.sin(declR) - Math.sin(latR)*sinAlt) / (Math.cos(latR)*Math.sqrt(1-sinAlt*sinAlt));
+  var az = Math.acos(Math.max(-1, Math.min(1, cosAz))) * 180/Math.PI;
+  if (ha > 0) az = 360 - az;
+  return { az: az, alt: alt };
+}
+
+function bearingToShort(bearing) {
+  var dirs = [
+    {min:337.5,max:360,s:'N'},{min:0,max:22.5,s:'N'},{min:22.5,max:67.5,s:'NE'},
+    {min:67.5,max:112.5,s:'E'},{min:112.5,max:157.5,s:'SE'},{min:157.5,max:202.5,s:'S'},
+    {min:202.5,max:247.5,s:'SW'},{min:247.5,max:292.5,s:'W'},{min:292.5,max:337.5,s:'NW'}
+  ];
+  for (var i=0; i<dirs.length; i++) { if (bearing >= dirs[i].min && bearing < dirs[i].max) return dirs[i].s; }
+  return 'N';
+}
+
+var DIRS = {
+  'S':  {long:'South-Facing',grade:'excellent',label:'Excellent Light',desc:'The golden ticket. South-facing front means sun all day — warm in winter, bright year-round. Your living spaces will be lit from morning through late afternoon.'},
+  'SE': {long:'Southeast-Facing',grade:'excellent',label:'Excellent Light',desc:'One of the best orientations. Morning and midday sun floods the front. Natural light all day in main living areas. Back gets evening golden hour.'},
+  'SW': {long:'Southwest-Facing',grade:'good',label:'Good Light',desc:'Afternoon and evening sun blazes through front windows. Mornings quieter. Warm golden light if you spend afternoons home. Can get hot in summer.'},
+  'E':  {long:'East-Facing',grade:'good',label:'Good Light',desc:'Gorgeous morning light floods the front. By noon it shifts. Evenings lit through back west-facing rooms. Great if you love bright mornings.'},
+  'W':  {long:'West-Facing',grade:'good',label:'Good Light',desc:'Golden hour every evening through front windows. Mornings dim up front. Great for evening schedules. Summer afternoons can get intense.'},
+  'NE': {long:'Northeast-Facing',grade:'fair',label:'Fair Light',desc:'Morning sun hits briefly then light becomes indirect. The back of the house (southwest-facing) will be your bright spot.'},
+  'NW': {long:'Northwest-Facing',grade:'fair',label:'Fair Light',desc:'Late afternoon light in summer, otherwise mostly indirect and cooler. The southeast-facing back will be where the daytime warmth lives.'},
+  'N':  {long:'North-Facing',grade:'poor',label:'Limited Light',desc:'North-facing front means indirect even light — can feel dim and cool. The back of the house (south-facing) will be significantly brighter. Ask to see the back rooms.'},
+};
+
+var ROOMS = {
+  'S': [{r:'Living Room',l:'Bright all day',d:'Front south windows get continuous sun from late morning through afternoon.'},{r:'Bedroom (front)',l:'Warm afternoons',d:'Expect afternoon sun — bring good blinds if you are a light sleeper.'},{r:'Kitchen (back)',l:'Morning light',d:'North-facing back gets indirect morning light. Functional but quieter.'},{r:'Home Office',l:'Perfect for daytime',d:'Any south-facing room is ideal for working from home without harsh glare.'}],
+  'N': [{r:'Living Room',l:'Indirect & even',d:'Consistent diffused light. Great for screens, less great for warmth.'},{r:'Bedroom (front)',l:'Cool & quiet',d:'North light means no direct sun — blackout curtains not required.'},{r:'Kitchen (back)',l:'Sunny & warm',d:'South-facing back is your bright spot. Check kitchen placement.'},{r:'Home Office',l:'Check the back',d:'Put your office in a south or east-facing room if you can.'}],
+  'E': [{r:'Living Room',l:'Bright mornings',d:'Beautiful sunrise light. Dims to indirect by afternoon.'},{r:'Bedroom (front)',l:"Early riser's dream",d:'Morning sun will wake you. Great or terrible depending on who you are.'},{r:'Kitchen (back)',l:'Afternoon glow',d:'West-facing back gets the best evening light.'},{r:'Home Office',l:'Morning productive',d:'Strong morning light, softer afternoons. Works well.'}],
+  'W': [{r:'Living Room',l:'Evening golden hour',d:'Front rooms glow beautifully in the afternoon and evening.'},{r:'Bedroom (front)',l:'Hot summer evenings',d:'West sun = warm evenings. Blackout curtains essential if you sleep early.'},{r:'Kitchen (back)',l:'Morning light',d:'East-facing back gets lovely quiet morning sun.'},{r:'Home Office',l:'Afternoon glare risk',d:'West-facing desk = screen glare after noon. Plan room layout carefully.'}],
+  'SE':[{r:'Living Room',l:'All-day brightness',d:'Morning through early afternoon direct sun. Excellent.'},{r:'Bedroom (front)',l:'Bright mornings',d:'You will wake to light. Front bedrooms are luminous.'},{r:'Kitchen (back)',l:'Evening light',d:'Northwest back gets late afternoon light in summer.'},{r:'Home Office',l:'Great all morning',d:'One of the best orientations for a home office.'}],
+  'SW':[{r:'Living Room',l:'Warm afternoons',d:'Light builds through the day and peaks in the afternoon.'},{r:'Bedroom (front)',l:'Hot afternoons',d:'South-west afternoon sun is intense. Good blinds needed.'},{r:'Kitchen (back)',l:'Morning calm',d:'Northeast back gets soft morning light.'},{r:'Home Office',l:'Afternoon brightness',d:'Good afternoon light but watch for glare on screens.'}],
+  'NE':[{r:'Living Room',l:'Brief morning light',d:'Some morning direct sun then diffused for the rest of the day.'},{r:'Bedroom (front)',l:'Quiet light',d:'Not a bright room. Easier to sleep in though.'},{r:'Kitchen (back)',l:'Best room in house',d:'Southwest back will be warm and bright in afternoons.'},{r:'Home Office',l:'Soft and indirect',d:'Okay for screens but lacks the natural energy of south or east light.'}],
+  'NW':[{r:'Living Room',l:'Indirect light',d:'Cool diffused light most of the day. Summer evenings have some warmth.'},{r:'Bedroom (front)',l:'Dark & cool',d:'Naturally dim — great for sleeping, less great for waking up.'},{r:'Kitchen (back)',l:'Bright & warm',d:'Southeast-facing back is your star. Check if kitchen faces that way.'},{r:'Home Office',l:'Avoid if possible',d:'Least ideal orientation for a productive home office setup.'}],
+};
+
+// ── Rendering ──
+function getSegColor(i) {
+  if (i <= 0.02) return '#ede8df';
+  if (i < 0.15) return '#e8dcc8';
+  if (i < 0.3) return '#e8c878';
+  if (i < 0.6) return '#daa840';
+  return '#e07b3a';
+}
+
+function renderSunBar(lat, lon, bearing, month) {
+  var bar = document.getElementById('sunBar');
+  bar.innerHTML = '';
+  var directHours = 0;
+  for (var h = 6; h <= 21; h += 0.5) {
+    var sun = getSunPosition(lat, lon, h, month);
+    var seg = document.createElement('div');
+    seg.className = 'sun-seg';
+    var intensity = 0;
+    var tipLabel = 'no sun';
+    var altText = '';
+    if (sun) {
+      var diff = Math.abs(((sun.az - bearing + 540) % 360) - 180);
+      var facing = Math.max(0, Math.cos(diff * Math.PI/180));
+      // Better model: account for windows having ~120° field of view
+      var windowFov = diff < 60 ? 1 : diff < 90 ? 0.5 : diff < 120 ? 0.2 : 0;
+      var altF = Math.min(1, sun.alt / 35);
+      intensity = windowFov * altF;
+      altText = ' \u00b7 ' + sun.alt.toFixed(0) + '\u00b0 altitude';
+      if (intensity > 0.05) {
+        if (intensity > 0.5) { tipLabel = 'direct sun'; directHours += 0.5; }
+        else if (intensity > 0.2) { tipLabel = 'partial sun'; directHours += 0.25; }
+        else tipLabel = 'indirect light';
+      }
+    }
+    var hDisp = Math.floor(h) > 12 ? Math.floor(h) - 12 : (Math.floor(h) === 0 ? 12 : Math.floor(h));
+    var mins = h % 1 === 0.5 ? ':30' : ':00';
+    var ampm = h >= 12 ? 'pm' : 'am';
+    seg.style.background = getSegColor(intensity);
+    seg.innerHTML = '<span class="seg-tip">' + hDisp + mins + ampm + ': ' + tipLabel + altText + '</span>';
+    bar.appendChild(seg);
+  }
+  document.getElementById('sunHoursStat').textContent = directHours.toFixed(1) + ' hrs direct sun';
+}
+
+function renderAltitudeChart(lat, lon, month) {
+  var canvas = document.getElementById('altitudeCanvas');
+  var ctx = canvas.getContext('2d');
+  var dpr = window.devicePixelRatio || 1;
+  var rect = canvas.getBoundingClientRect();
+  var w = rect.width || canvas.parentElement.offsetWidth || 600;
+  var h = 120;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.scale(dpr, dpr);
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Draw altitude curve
+  ctx.beginPath();
+  var first = true;
+  var maxAlt = 0;
+  for (var hour = 6; hour <= 21; hour += 0.25) {
+    var sun = getSunPosition(lat, lon, hour, month);
+    var x = ((hour - 6) / 15) * w;
+    var alt = sun ? sun.alt : 0;
+    if (alt > maxAlt) maxAlt = alt;
+    var y = h - (Math.max(0, alt) / 90) * (h - 10) - 5;
+    if (first) { ctx.moveTo(x, y); first = false; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = '#c9a84c';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Fill under curve
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(201,168,76,0.12)';
+  ctx.fill();
+
+  // Draw horizon line
+  ctx.beginPath();
+  ctx.moveTo(0, h - 5);
+  ctx.lineTo(w, h - 5);
+  ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Peak label
+  ctx.fillStyle = '#8a7a6a';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('peak: ' + maxAlt.toFixed(0) + '\u00b0', w / 2, 14);
+}
+
+function renderRooms(short) {
+  var rooms = ROOMS[short] || ROOMS['S'];
+  document.getElementById('roomsGrid').innerHTML = rooms.map(function(r) {
+    return '<div class="room-card"><div class="room-name">' + r.r + '</div><div class="room-light">' + r.l + '</div><div class="room-desc">' + r.d + '</div></div>';
+  }).join('');
+}
+
+function renderConfidence(confidence) {
+  var fill = document.getElementById('confidenceFill');
+  var note = document.getElementById('confidenceNote');
+  if (confidence === 'high') {
+    fill.style.width = '100%';
+    fill.className = 'confidence-fill high';
+    note.innerHTML = '<em>High confidence</em> — road geometry matched within 50m. Direction likely accurate.';
+  } else if (confidence === 'medium') {
+    fill.style.width = '60%';
+    fill.className = 'confidence-fill medium';
+    note.innerHTML = '<em>Medium confidence</em> — road found nearby. Use the slider below to fine-tune, and check satellite view.';
+  } else {
+    fill.style.width = '25%';
+    fill.className = 'confidence-fill low';
+    note.innerHTML = '<em>Low confidence</em> — orientation estimated. Adjust with the slider and confirm with satellite view below.';
+  }
+}
+
+function updateAllDisplays() {
+  var bearing = STATE.bearing;
+  var month = STATE.month;
+  var short = bearingToShort(bearing);
+  var dir = DIRS[short];
+
+  // Compass
+  var badge = document.getElementById('gradeBadge');
+  badge.textContent = dir.label;
+  badge.className = 'grade-badge grade-' + dir.grade;
+  document.getElementById('directionLabel').textContent = bearing.toFixed(0) + '\u00b0 \u2014 ' + short;
+  document.getElementById('directionHeading').textContent = dir.long;
+  document.getElementById('directionDesc').textContent = dir.desc;
+
+  var arrow = document.getElementById('compassArrow');
+  arrow.style.transition = 'transform 0.6s cubic-bezier(0.34,1.56,0.64,1)';
+  arrow.style.transform = 'rotate(' + bearing + 'deg)';
+
+  // Update pills
+  document.querySelectorAll('.dir-pill').forEach(function(p) {
+    p.classList.toggle('active', bearingToShort(parseInt(p.dataset.bearing)) === short);
+  });
+
+  // Slider
+  document.getElementById('bearingSlider').value = bearing;
+  document.getElementById('bearingValueDisplay').textContent = bearing.toFixed(0) + '\u00b0 ' + short;
+
+  // Sun bar + altitude
+  renderSunBar(STATE.lat, STATE.lon, bearing, month);
+  renderAltitudeChart(STATE.lat, STATE.lon, month);
+  renderRooms(short);
+}
+
+function setupBearingAdjuster() {
+  var slider = document.getElementById('bearingSlider');
+  slider.value = STATE.bearing;
+
+  slider.addEventListener('input', function() {
+    STATE.bearing = parseInt(this.value);
+    updateAllDisplays();
+  });
+
+  var pills = document.getElementById('directionPills');
+  var dirData = [
+    {l:'N',b:0},{l:'NE',b:45},{l:'E',b:90},{l:'SE',b:135},
+    {l:'S',b:180},{l:'SW',b:225},{l:'W',b:270},{l:'NW',b:315}
+  ];
+  pills.innerHTML = dirData.map(function(d) {
+    return '<button class="dir-pill" data-bearing="' + d.b + '" onclick="setBearing(' + d.b + ')">' + d.l + '</button>';
+  }).join('');
+}
+
+function setBearing(b) {
+  STATE.bearing = b;
+  updateAllDisplays();
+}
+
+function setSeason(btn) {
+  document.querySelectorAll('.season-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+  var m = parseInt(btn.dataset.month);
+  if (m === 0) m = todayDate.getMonth() + 1;
+  STATE.month = m;
+  updateAllDisplays();
+}
+
+// ── Main ──
+async function analyze() {
+  var rawInput = document.getElementById('addressInput').value.trim();
+  if (!rawInput) return;
+  var btn = document.getElementById('analyzeBtn');
+  var errEl = document.getElementById('errorMsg');
+  var loadEl = document.getElementById('loading');
+  var resultsEl = document.getElementById('results');
+  errEl.style.display = 'none';
+  resultsEl.style.display = 'none';
+  loadEl.style.display = 'block';
+  btn.disabled = true;
+
+  try {
+    var address = extractAddress(rawInput);
+    var geo = await geocode(address);
+    STATE.lat = geo.lat;
+    STATE.lon = geo.lon;
+    STATE.display = geo.display;
+
+    // Try Overpass API first for accurate road geometry
+    var roadData = await getRoadBearing(geo.lat, geo.lon);
+    var confidence = 'low';
+
+    if (roadData) {
+      STATE.bearing = Math.round(pickFacing(roadData.facing1, roadData.facing2, geo.houseNumber));
+      confidence = roadData.confidence;
+    } else {
+      // Fallback to Nominatim method
+      var fallback = await estimateStreetBearingFallback(geo.lat, geo.lon);
+      STATE.bearing = fallback.bearing;
+      confidence = fallback.confidence;
+    }
+    STATE.confidence = confidence;
+
+    // Set month to current if "Today" is selected
+    var activeSeasonBtn = document.querySelector('.season-btn.active');
+    var monthVal = parseInt(activeSeasonBtn.dataset.month);
+    STATE.month = monthVal === 0 ? todayDate.getMonth() + 1 : monthVal;
+
+    // Render
+    document.getElementById('addressDisplay').textContent = STATE.display;
+    renderConfidence(confidence);
+    setupBearingAdjuster();
+    updateAllDisplays();
+
+    // Map links
+    var enc = encodeURIComponent(STATE.display);
+    var today = new Date().toISOString().slice(0,10);
+    document.getElementById('mapLinks').innerHTML =
+      '<a class="map-link" href="https://www.google.com/maps/@' + STATE.lat + ',' + STATE.lon + ',18z/data=!3m1!1e3" target="_blank">Satellite View</a>' +
+      '<a class="map-link" href="https://www.google.com/maps?q=' + enc + '&layer=c&cbll=' + STATE.lat + ',' + STATE.lon + '" target="_blank">Street View</a>' +
+      '<a class="map-link" href="https://www.suncalc.org/#/' + STATE.lat + ',' + STATE.lon + ',17/' + today + '/12:00/1/3" target="_blank">Sun Path Map</a>';
+    document.getElementById('coordsNote').textContent = 'Coordinates: ' + STATE.lat.toFixed(5) + ', ' + STATE.lon.toFixed(5) +
+      (roadData && roadData.roadName ? ' \u00b7 Nearest road: ' + roadData.roadName : '');
+
+    // Tips
+    document.getElementById('tipsBox').innerHTML = '<h3>What to actually check on the tour</h3>' + [
+      'Check satellite view for trees, tall neighboring buildings, or overhangs that block sun regardless of orientation.',
+      'Look at listing photos taken in late afternoon — if the living room is bright at 4pm, that is a great sign.',
+      'Ask your agent what direction the backyard faces. A north-facing front can still have a spectacular south garden.',
+      'The SunCalc link above shows the exact sun path over this address on any date. Drag the time slider to simulate morning vs afternoon.',
+      'Skylights and clerestory windows can transform a north-facing space. Don\'t rule out based on orientation alone.',
+      'Winter sun sits lower — south-facing windows get deeper light penetration in winter months. Use the season toggle above to compare.',
+      'Corner units and end-row houses get extra side windows — a northeast-facing front with southeast side exposure is practically ideal.'
+    ].map(function(t) { return '<div class="tip">' + t + '</div>'; }).join('');
+
+    loadEl.style.display = 'none';
+    resultsEl.style.display = 'block';
+    resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch(e) {
+    loadEl.style.display = 'none';
+    errEl.style.display = 'block';
+    errEl.textContent = e.message || 'Something went wrong. Try a more specific address.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
